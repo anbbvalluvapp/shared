@@ -27,9 +27,10 @@ type Subscriber struct {
 	coremodel.Person
 	_ shared.HasOverrides `type:"Person" fields:"FirstName:notnull,LastName:notnull,DateOfBirth:notnull"`
 	//end hydrate_depth_crud_fixes
-	shared.HasUnique      `unique:"MemberNumber"`
-	shared.HasDisplaySpec `fields:"MemberNumber,FirstName,LastName" format:"%s %s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"party" mdm_keys:"IdType,IdValue;Email;MemberNumber" age_base:"DateOfBirth" mdm_xref:"payer_member:MemberNumber"`
+	shared.HasUnique       `unique:"MemberNumber"`
+	shared.HasDisplaySpec  `fields:"MemberNumber,FirstName,LastName" format:"%s %s %s"`
+	shared.HasSearchParams `fields:"MemberNumber,LastName,FirstName,DateOfBirth,IdValue"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"party" mdm_keys:"IdType,IdValue;Email;MemberNumber" age_base:"DateOfBirth" mdm_xref:"payer_member:MemberNumber"`
 	_                     shared.EntityComment `comment:"Represents the primary member or policyholder holding the healthcare coverage account."`
 
 	MemberNumber string  `attr:"member_num,size:32" comment:"Unique insurance membership tracking number assigned to the subscriber."`
@@ -43,7 +44,8 @@ type Subscriber struct {
 
 type Enrollment struct {
 	coremodel.UpdatableEntityWithEffective
-	shared.HasOLAPSpec `kind:"fact" event_date:"Since" period_kind:"range" status:"Status" scope_cols:"subscriber_state"`
+	shared.HasSearchParams `fields:"CertificateNumber,Status,Subscriber.MemberNumber,Policy.PolicyNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"Since" period_kind:"range" status:"Status" scope_cols:"subscriber_state"`
 	_                  shared.EntityComment      `comment:"An enrollment for a particular time period (e.g., 1-year policy cover) linked to a specific policy and subscriber."`
 	_                  shared.HasReadOnlyVirtual `fields:"Policy.PolicyNumber, Policy.PlanName, RateSheet.CustomerTier, Broker.AgentCode, Broker.AgencyName"`
 
@@ -68,9 +70,10 @@ type BrokerAgent struct {
 	coremodel.WithAddresses
 	coremodel.Person
 	_                     shared.HasOverrides   `type:"Person" fields:"FirstName:notnull,LastName:notnull"`
-	shared.HasUnique      `unique:"AgentCode"`
-	shared.HasDisplaySpec `fields:"AgentCode,FirstName,LastName,AgencyName" format:"[%s] %s %s (%s)"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"AgentCode;LicenseNumber"`
+	shared.HasUnique       `unique:"AgentCode"`
+	shared.HasDisplaySpec  `fields:"AgentCode,FirstName,LastName,AgencyName" format:"[%s] %s %s (%s)"`
+	shared.HasSearchParams `fields:"AgentCode,AgencyName,LastName,Status,Channel"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"AgentCode;LicenseNumber"`
 	_                     shared.EntityComment `comment:"Licensed insurance agent, broker, or distribution intermediary eligible to originate enrollments and earn commissions."`
 
 	AgentCode            string        `attr:"agent_code,size:32,notnull" comment:"Unique broker or agent code within the tenant"`
@@ -88,9 +91,10 @@ type BrokerAgent struct {
 type PremiumBill struct {
 	coremodel.UpdatableEntity
 	coremodel.WithAttachments
-	shared.HasUnique      `unique:"BillNumber"`
-	shared.HasDisplaySpec `fields:"BillNumber,Status,NetAmount,PaidAmount" format:"%s [%s] Net:%.2f Paid:%.2f"`
-	shared.HasOLAPSpec    `kind:"fact" event_date:"BillDate" status:"Status" scope_cols:"subscriber_state,broker_state"`
+	shared.HasUnique       `unique:"BillNumber"`
+	shared.HasDisplaySpec  `fields:"BillNumber,Status,NetAmount,PaidAmount" format:"%s [%s] Net:%.2f Paid:%.2f"`
+	shared.HasSearchParams `fields:"BillNumber,BillDate,Status,Subscriber.MemberNumber,Policy.PolicyNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"BillDate" status:"Status" scope_cols:"subscriber_state,broker_state"`
 	_                     shared.HasReadOnlyVirtual `fields:"Enrollment.CertificateNumber, Subscriber.MemberNumber, Policy.PolicyNumber, Broker.AgentCode"`
 	_                     shared.EntityComment      `comment:"Tracks periodic policy premium billing invoices, member premium payments, and broker commission calculations."`
 
@@ -138,9 +142,10 @@ type Dependent struct {
 	coremodel.Person
 	_ shared.HasOverrides `type:"Person" fields:"FirstName:notnull,LastName:notnull,DateOfBirth:notnull"`
 	//end hydrate_depth_crud_fixes
-	shared.HasUnique      `unique:"DependentNumber"`
-	shared.HasDisplaySpec `fields:"DependentNumber,FirstName,LastName" format:"%s %s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"DependentNumber" age_base:"DateOfBirth"`
+	shared.HasUnique       `unique:"DependentNumber"`
+	shared.HasDisplaySpec  `fields:"DependentNumber,FirstName,LastName" format:"%s %s %s"`
+	shared.HasSearchParams `fields:"DependentNumber,LastName,FirstName,DateOfBirth,Subscriber.MemberNumber"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"DependentNumber" age_base:"DateOfBirth"`
 	_                     shared.EntityComment `comment:"Represents a family member or dependent covered under the primary subscriber's healthcare policy."`
 
 	DependentNumber string `attr:"dependent_id,size:32" comment:"Unique identifier for the dependent"`
@@ -154,8 +159,9 @@ type Dependent struct {
 type Claim struct {
 	coremodel.UpdatableEntity
 	coremodel.WithAttachments
-	shared.HasUnique   `unique:"ClaimNumber"`
-	shared.HasOLAPSpec `kind:"fact" event_date:"ServiceDate" status:"Status" scope_cols:"service_state,dependent_state,subscriber_state"`
+	shared.HasUnique       `unique:"ClaimNumber"`
+	shared.HasSearchParams `fields:"ClaimNumber,ServiceDate,Status,Subscriber.MemberNumber,Dependent.DependentNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"ServiceDate" status:"Status" scope_cols:"service_state,dependent_state,subscriber_state"`
 	_                  shared.EntityComment `comment:"Tracks medical billing and financial payment claims submitted for services rendered to subscribers or dependents."`
 
 	ClaimNumber        string         `attr:"claim_num,size:64" comment:"Unique reference number identifying the specific medical insurance claim."`
@@ -168,8 +174,16 @@ type Claim struct {
 	PaidAmount         float64        `attr:"paid_amount,precision:12;2" olap:"measure" comment:"The total amount actually adjudicated and paid out by the payer."`
 	Status             string         `attr:"status,size:30" olap:"status" comment:"Current processing lifecycle status of the claim (e.g., SUBMITTED, ADJUDICATED, PAID)."` // e.g., "SUBMITTED", "ADJUDICATED", "PAID"
 	DiagnosisCode      string         `attr:"icd10_code,size:10" olap:"dim" comment:"Standard ICD-10 medical diagnostic code describing the illness or injury."`
-	ProviderName       *string        `attr:"provider_name,size:150,nullable" olap:"dim" comment:"Rendering hospital or clinic name."`
-	ServiceState       string         `attr:"service_state,size:32,nullable" olap:"dim" comment:"State, province, or region code where the medical service was rendered by the provider (e.g., AL, TN, DEL)."`
+	ProviderName           *string        `attr:"provider_name,size:150,nullable" olap:"dim" comment:"Rendering hospital or clinic name."`
+	ProviderNPI            *string        `attr:"provider_npi,size:32,nullable" olap:"dim" comment:"Rendering or billing provider identifier (e.g., NPI, ROHINI, or facility registration ID)."`
+	ProviderTaxId          *string        `attr:"provider_tax_id,size:32,nullable" comment:"Billing provider tax identification number (e.g., TIN, EIN, PAN)."`
+	ProviderSpecialty      *string        `attr:"provider_specialty,size:64,nullable" olap:"dim" comment:"Rendering provider clinical specialty or taxonomy code."`
+	FacilityTypeCode       *string        `attr:"facility_type_code,size:16,nullable" olap:"dim" comment:"Place of service or facility type code (e.g., CMS POS 11=Office, 21=Inpatient, 23=ER)."`
+	ReferringPhysicianName *string        `attr:"referring_physician_name,size:150,nullable" olap:"dim" comment:"Full name of the referring physician."`
+	ReferringPhysicianNPI  *string        `attr:"referring_physician_npi,size:32,nullable" comment:"National or regulatory registration identifier (NPI/license) of the referring physician."`
+	AttendingPhysicianName *string        `attr:"attending_physician_name,size:150,nullable" olap:"dim" comment:"Full name of the attending or rendering physician."`
+	AttendingPhysicianNPI  *string        `attr:"attending_physician_npi,size:32,nullable" comment:"National or regulatory registration identifier (NPI/license) of the attending physician."`
+	ServiceState           string         `attr:"service_state,size:32,nullable" olap:"dim" comment:"State, province, or region code where the medical service was rendered by the provider (e.g., AL, TN, DEL)."`
 	Enrollment         *Enrollment    `rel:"belongs_to,nullable" comment:"Policy enrollment term under which this claim is evaluated."`
 	Authorization      *Authorization `rel:"belongs_to,nullable" comment:"Prior authorization backing this claim, if required."`
 	Subscriber         Subscriber     `rel:"belongs_to"`
@@ -197,8 +211,9 @@ type ClaimLine struct {
 type Authorization struct {
 	coremodel.UpdatableEntity
 	coremodel.WithAttachments
-	shared.HasUnique   `unique:"AuthNumber"`
-	shared.HasOLAPSpec `kind:"fact" event_date:"ApprovedDate" status:"Status" scope_cols:"dependent_state,subscriber_state"`
+	shared.HasUnique       `unique:"AuthNumber"`
+	shared.HasSearchParams `fields:"AuthNumber,ProcedureCode,Status,Subscriber.MemberNumber,Dependent.DependentNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"ApprovedDate" status:"Status" scope_cols:"dependent_state,subscriber_state"`
 	_                  shared.EntityComment `comment:"Manages prior authorization requests and approvals required for specific medical treatments or procedures."`
 
 	AuthNumber     string             `attr:"auth_num,size:64" comment:"Unique reference identifier assigned to the prior authorization request."`
@@ -218,9 +233,10 @@ type Authorization struct {
 
 type Policy struct {
 	coremodel.DeletableEntityWithEffective
-	shared.HasUnique      `unique:"PolicyNumber;ProductId"`
-	shared.HasDisplaySpec `fields:"PolicyNumber,PlanName" format:"%s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"product" mdm_keys:"PolicyNumber"`
+	shared.HasUnique       `unique:"PolicyNumber;ProductId"`
+	shared.HasDisplaySpec  `fields:"PolicyNumber,PlanName" format:"%s %s"`
+	shared.HasSearchParams `fields:"PolicyNumber,PlanName,PlanTier,PolicyGroupNo"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"product" mdm_keys:"PolicyNumber"`
 	_                     shared.HasReadOnlyVirtual `fields:"Product.ProductCode, Product.LifecycleStatus"`
 	_                     shared.EntityComment      `comment:"Defines the terms, group contracts, cost-sharing limits, and parameters of healthcare coverage plans."`
 

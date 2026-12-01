@@ -16,9 +16,10 @@ type Patient struct {
 	coremodel.Person
 	_ shared.EntityComment `comment:"Maintains demographic and master identification records for an individual healthcare patient."`
 
-	shared.HasUnique      `unique:"MRN"`
-	shared.HasDisplaySpec `fields:"MRN,FirstName,LastName" format:"%s %s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"party" mdm_keys:"IdType,IdValue;Email;MRN" age_base:"DateOfBirth"`
+	shared.HasUnique       `unique:"MRN"`
+	shared.HasDisplaySpec  `fields:"MRN,FirstName,LastName" format:"%s %s %s"`
+	shared.HasSearchParams `fields:"MRN,LastName,FirstName,DateOfBirth,IdValue"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"party" mdm_keys:"IdType,IdValue;Email;MRN" age_base:"DateOfBirth"`
 	MRN                   string  `attr:"mrn,size:32" comment:"Unique medical record number assigned by the healthcare facility."`
 	IdType                string  `attr:"id_type,size:32" olap:"dim" comment:"Type of official identification document (e.g., PASSPORT, NATIONAL_ID, DRIVERS_LICENSE)."`
 	IdValue               string  `attr:"id_value,size:64" comment:"The alphanumeric value of the official identification document."`
@@ -41,9 +42,10 @@ type Staff struct {
 	_ shared.HasOverrides  `type:"Person" fields:"FirstName:notnull,LastName:notnull"`
 	_ shared.EntityComment `comment:"Represents hospital personnel including doctors, nurses, and administrative attendants involved in patient care."`
 
-	shared.HasUnique      `unique:"StaffNumber"`
-	shared.HasDisplaySpec `fields:"StaffNumber,FirstName,LastName" format:"%s %s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"StaffNumber"`
+	shared.HasUnique       `unique:"StaffNumber"`
+	shared.HasDisplaySpec  `fields:"StaffNumber,FirstName,LastName" format:"%s %s %s"`
+	shared.HasSearchParams `fields:"StaffNumber,LastName,FirstName,Role,Specialization"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"sub_party" mdm_keys:"StaffNumber"`
 	StaffNumber           string  `attr:"staff_number,size:32" comment:"Unique employee identifier or staff badge number."`
 	Role                  string  `attr:"role,size:30" olap:"dim" comment:"Primary operational role within the hospital (e.g., DOCTOR, NURSE, ATTENDANT, RECEPTIONIST)."`
 	Specialization        *string `attr:"specialization,nullable,size:100" olap:"dim" comment:"Medical or professional specialty if applicable (e.g., Cardiology, General Practice)."`
@@ -68,15 +70,17 @@ type EpisodeOfCare struct {
 
 type Visit struct {
 	coremodel.UpdatableEntityWithEffective
-	shared.HasOLAPSpec `kind:"fact" event_date:"Since" status:"Status" scope_cols:"patient_state,facility_code"`
+	shared.HasSearchParams `fields:"VisitNumber,FacilityCode,Setting,Status,Patient.MRN"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"Since" status:"Status" scope_cols:"patient_state,facility_code"`
 	_                  shared.EntityComment `comment:"Represents an individual clinical encounter or OPD appointment between a patient and hospital staff."`
 
 	VisitNumber  *string `attr:"visit_number,size:32,nullable" comment:"Optional unique visit or encounter number"`
 	FacilityCode string  `attr:"facility_code,size:32,nullable" olap:"dim" comment:"Hospital campus, clinic, or facility location code where the encounter took place"`
 	Setting      string  `attr:"setting,size:24,nullable" olap:"dim" comment:"Clinical setting: OPD, ER, DAYCARE, TELEHEALTH"`
 	Status      string  `attr:"status,size:24,nullable" olap:"status" comment:"Visit lifecycle status: SCHEDULED, CHECKED_IN, IN_PROGRESS, COMPLETED, CANCELLED"`
-	VisitType   string  `attr:"visit_type,size:50" olap:"dim" comment:"Classification or setting of the encounter (e.g., Initial Consultation, Follow-up, Emergency OPD)."`
-	Vitals      *string `attr:"vitals,nullable,type:text" olap:"ignore" comment:"Recorded vital signs such as blood pressure, heart rate, temperature, and weight."`
+	VisitType            string  `attr:"visit_type,size:50" olap:"dim" comment:"Classification or setting of the encounter (e.g., Initial Consultation, Follow-up, Emergency OPD)."`
+	PrimaryDiagnosisCode *string `attr:"primary_diagnosis_code,size:16,nullable" olap:"dim" comment:"Primary ICD-10 diagnosis code recorded for this clinical encounter."`
+	Vitals               *string `attr:"vitals,nullable,type:text" olap:"ignore" comment:"Recorded vital signs such as blood pressure, heart rate, temperature, and weight."`
 	Notes       *string `attr:"notes,nullable,type:text" olap:"ignore" comment:"Clinical notes and observations recorded during the consultation."`
 
 	Episode            *EpisodeOfCare       `rel:"belongs_to,nullable"`
@@ -108,7 +112,8 @@ type CourseOfTreatment struct {
 
 type Order struct {
 	coremodel.UpdatableEntityWithEffective
-	shared.HasOLAPSpec `kind:"fact" event_date:"Since" status:"Status" scope_cols:"patient_state,visit_facility_code,admission_facility_code"`
+	shared.HasSearchParams `fields:"OrderType,Status,Priority,Patient.MRN,Doctor.StaffNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"Since" status:"Status" scope_cols:"patient_state,visit_facility_code,admission_facility_code"`
 	_                  shared.EntityComment `comment:"Represents a clinical order issued during a visit or admission, encompassing medications, laboratory tests, radiology, physiotherapy, or other clinical procedures."`
 
 	OrderType string `attr:"order_type,size:30" olap:"dim" comment:"Category of the clinical order (e.g., MEDICATION, LAB, RADIOLOGY, PHYSIOTHERAPY, PROCEDURE)."`
@@ -143,9 +148,10 @@ type OrderItem struct {
 type ServiceItem struct {
 	coremodel.DeletableEntityWithEffective
 	coremodel.WithAttachments
-	shared.HasUnique      `unique:"ServiceCode;ProductId"`
-	shared.HasDisplaySpec `fields:"ServiceCode,ServiceName,ServiceCategory" format:"[%s] %s (%s)"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"product" mdm_keys:"ServiceCode"`
+	shared.HasUnique       `unique:"ServiceCode;ProductId"`
+	shared.HasDisplaySpec  `fields:"ServiceCode,ServiceName,ServiceCategory" format:"[%s] %s (%s)"`
+	shared.HasSearchParams `fields:"ServiceCode,ServiceName,ServiceCategory,Department"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"product" mdm_keys:"ServiceCode"`
 	_                     shared.HasReadOnlyVirtual `fields:"Product.ProductCode, Product.LifecycleStatus"`
 	_                     shared.EntityComment      `comment:"Atomic billable clinical offering (OPD consult, IPD visit, bed-day, surgery, OT, anesthesia, lab, pharmacy) linked 1-to-1 with core.product."`
 
@@ -162,9 +168,10 @@ type ServiceItem struct {
 type TreatmentPackage struct {
 	coremodel.DeletableEntityWithEffective
 	coremodel.WithAttachments
-	shared.HasUnique      `unique:"PackageCode;ProductId"`
-	shared.HasDisplaySpec `fields:"PackageCode,PackageName,CareSetting" format:"[%s] %s (%s)"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"product" mdm_keys:"PackageCode"`
+	shared.HasUnique       `unique:"PackageCode;ProductId"`
+	shared.HasDisplaySpec  `fields:"PackageCode,PackageName,CareSetting" format:"[%s] %s (%s)"`
+	shared.HasSearchParams `fields:"PackageCode,PackageName,CareSetting"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"product" mdm_keys:"PackageCode"`
 	_                     shared.HasReadOnlyVirtual `fields:"Product.ProductCode, Product.LifecycleStatus"`
 	_                     shared.EntityComment      `comment:"Composite clinical care package (e.g., inpatient treatment with or without surgery) linked 1-to-1 with core.product."`
 
@@ -215,9 +222,10 @@ type CareRateSheet struct {
 type Admission struct {
 	coremodel.UpdatableEntityWithEffective
 	coremodel.WithAttachments
-	shared.HasUnique      `unique:"AdmissionNumber"`
-	shared.HasDisplaySpec `fields:"AdmissionNumber,Status,WardClass" format:"%s (%s - %s)"`
-	shared.HasOLAPSpec    `kind:"fact" event_date:"AdmittedAt" status:"Status" scope_cols:"patient_state,facility_code"`
+	shared.HasUnique       `unique:"AdmissionNumber"`
+	shared.HasDisplaySpec  `fields:"AdmissionNumber,Status,WardClass" format:"%s (%s - %s)"`
+	shared.HasSearchParams `fields:"AdmissionNumber,FacilityCode,Status,WardClass,Patient.MRN"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"AdmittedAt" status:"Status" scope_cols:"patient_state,facility_code"`
 	_                     shared.HasReadOnlyVirtual `fields:"Patient.MRN, TreatmentPackage.PackageCode"`
 	_                     shared.EntityComment      `comment:"Tracks an inpatient hospital stay, selected treatment package, surgical flag, bed assignment, and associated charges."`
 
@@ -258,7 +266,8 @@ type EncounterCoverage struct {
 
 type EncounterCharge struct {
 	coremodel.UpdatableEntity
-	shared.HasOLAPSpec `kind:"fact" event_date:"ChargeDate" status:"BillableStatus" scope_cols:"patient_state,visit_facility_code,admission_facility_code"`
+	shared.HasSearchParams `fields:"ChargeDate,BillableStatus,Patient.MRN,Visit.VisitNumber,Admission.AdmissionNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"ChargeDate" status:"BillableStatus" scope_cols:"patient_state,visit_facility_code,admission_facility_code"`
 	_                  shared.HasReadOnlyVirtual `fields:"ServiceItem.ServiceCode, ServiceItem.ServiceName, CareRateSheet.CustomerTier"`
 	_                  shared.EntityComment      `comment:"Itemized billable charge for OPD visits, IPD room days, surgeries, OT, diagnostics, and consumables with package vs extra split."`
 

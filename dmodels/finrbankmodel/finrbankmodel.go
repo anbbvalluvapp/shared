@@ -71,9 +71,10 @@ type Customer struct {
 	coremodel.WithAddresses
 	coremodel.Person
 	_                     shared.HasOverrides   `type:"Person" fields:"FirstName:notnull|size:128,LastName:notnull|size:128"`
-	shared.HasUnique      `unique:"CIF"`
-	shared.HasDisplaySpec `fields:"CIF,FirstName,LastName" format:"%s %s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"party" mdm_keys:"Email;CIF"`
+	shared.HasUnique       `unique:"CIF"`
+	shared.HasDisplaySpec  `fields:"CIF,FirstName,LastName" format:"%s %s %s"`
+	shared.HasSearchParams `fields:"CIF,LastName,FirstName,DateOfBirth,Email"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"party" mdm_keys:"Email;CIF"`
 	_                     shared.EntityComment `comment:"Customer master record bound to a unique CIF."`
 
 	CIF      string     `attr:"cif,size:64" comment:"Unique Customer Information File reference identifier."`
@@ -85,9 +86,10 @@ type Customer struct {
 type AccountPlan struct {
 	coremodel.UpdatableEntityWithEffective
 	_                     shared.EntityComment `comment:"A plan to which every customer's account is bound. Linked 1-to-1 with core.product for catalog lifecycle while owning bank-specific terms and rates."`
-	shared.HasUnique      `unique:"Mnemonic;ProductId"`
-	shared.HasDisplaySpec `fields:"Mnemonic,PlanName" format:"%s %s"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"product" mdm_keys:"Mnemonic"`
+	shared.HasUnique       `unique:"Mnemonic;ProductId"`
+	shared.HasDisplaySpec  `fields:"Mnemonic,PlanName" format:"%s %s"`
+	shared.HasSearchParams `fields:"Mnemonic,PlanName,AccountType"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"product" mdm_keys:"Mnemonic"`
 	_                     shared.HasReadOnlyVirtual `fields:"Product.ProductCode, Product.LifecycleStatus"`
 
 	Product           *coremodel.Product    `rel:"belongs_to,nullable" comment:"1-to-1 link to core.product governing catalog lifecycle"`
@@ -154,12 +156,14 @@ type Nominee struct {
 type Account struct {
 	coremodel.DeletableEntityWithEffective
 	_                     shared.EntityComment `comment:"Master account record. Details for specific account types are stored in linked extension tables."`
-	shared.HasUnique      `unique:"AccountNumber"`
-	shared.HasDisplaySpec `fields:"AccountNumber,AccountType" format:"%s (%s)"`
-	shared.HasOLAPSpec    `kind:"fact" event_date:"Since" status:"Status" scope_cols:"customer_state,branch_code"`
+	shared.HasUnique       `unique:"AccountNumber"`
+	shared.HasDisplaySpec  `fields:"AccountNumber,AccountType" format:"%s (%s)"`
+	shared.HasSearchParams `fields:"AccountNumber,AccountType,BranchCode,Status,Plan.Mnemonic"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"Since" status:"Status" scope_cols:"customer_state,branch_code"`
 
 	AccountNumber    AccountNumberType `attr:"account_number,size:64" comment:"Unique identifier code assigned to the account."`
 	BranchCode       string            `attr:"branch_code,size:32,nullable" olap:"dim" comment:"Home or servicing branch code where the account is domiciled."`
+	RoutingCode      *string           `attr:"routing_code,size:32,nullable" olap:"dim" comment:"Interbank routing identifier for the account (IFSC, ABA routing number, SWIFT BIC, or Sort Code)."`
 	AccountType      AccountType       `attr:"account_type,size:32" olap:"dim" comment:"Classification type of account (SAVINGS, CHECKING, TERM_DEPOSIT, CREDIT_FACILITY)."`
 	Status           string            `attr:"status,size:24,nullable" olap:"status" comment:"Account lifecycle status: PENDING_KYC, ACTIVE, FROZEN, DORMANT, CLOSED."`
 	Currency         string            `attr:"currency,size:3,nullable" olap:"dim" comment:"ISO 4217 account currency code."`
@@ -245,7 +249,8 @@ type Collateral struct {
 // TransactionLedger links directly to the master Account table
 type TransactionLedger struct {
 	coremodel.EntityWithEffective
-	shared.HasOLAPSpec `kind:"fact" event_date:"TransactionDate" scope_cols:"customer_state,account_branch_code"`
+	shared.HasSearchParams `fields:"TransactionDate,TxnType,TxnCategory,Amount,Account.AccountNumber"`
+	shared.HasOLAPSpec     `kind:"fact" event_date:"TransactionDate" scope_cols:"customer_state,account_branch_code"`
 	_                  shared.EntityComment `comment:"Immutable, append-only ledger for all financial movements linked to an Account."`
 
 	Account         *Account                `rel:"belongs_to" comment:"Master account impacted by this transaction. Access PK via Account.Id."`

@@ -253,7 +253,7 @@ type User struct {
 	Preferences     JSON                  `attr:"preferences,nullable" comment:"User UI preferences JSON (mainTheme, olapTheme, locale)"`
 	Roles           []*Role               `rel:"many_to_many,nullable" comment:"Dynamic roles assigned to this user"`
 	RoleAssignments []*UserRoleAssignment `rel:"has_many,nullable" comment:"Temporal and geo/org-scoped role assignments for this user"`
-	Passwords       []*UserPassword       `rel:"has_many"`
+	Passwords       []*UserPassword       `rel:"has_many,nullable"`
 }
 
 // HasRole checks whether the user holds an active Role matching roleCode.
@@ -335,9 +335,10 @@ type Product struct {
 	DeletableEntityWithEffective
 	WithAttachments
 	shared.OptionalPolymorphicLink
-	shared.HasUnique      `unique:"ProductCode,ProductVersion;EntityTypeName,EntityTypeVersion,EntityId"`
-	shared.HasDisplaySpec `fields:"ProductCode,Name,LifecycleStatus" format:"[%s] %s (%s)"`
-	shared.HasOLAPSpec    `kind:"dimension" mdm_domain:"product" mdm_keys:"ProductCode"`
+	shared.HasUnique       `unique:"ProductCode,ProductVersion;EntityTypeName,EntityTypeVersion,EntityId"`
+	shared.HasDisplaySpec  `fields:"ProductCode,Name,LifecycleStatus" format:"[%s] %s (%s)"`
+	shared.HasSearchParams `fields:"ProductCode,Name,ProductCategory,LifecycleStatus"`
+	shared.HasOLAPSpec     `kind:"dimension" mdm_domain:"product" mdm_keys:"ProductCode"`
 	_                     shared.EntityComment `comment:"Domain-agnostic master product record carrying shared identity, lifecycle state, effective market window, and polymorphic link to the owning domain product entity."`
 
 	ProductCode     string `attr:"product_code,size:64,notnull" comment:"Unique business code for the product"`
@@ -372,8 +373,9 @@ type ServiceRequest struct {
 	DeletableEntity
 	WithAttachments
 	shared.OptionalPolymorphicLink
-	shared.HasUnique      `unique:"RequestNumber"`
-	shared.HasDisplaySpec `fields:"RequestNumber,Title,Status" format:"[%s] %s (%s)"`
+	shared.HasUnique       `unique:"RequestNumber"`
+	shared.HasDisplaySpec  `fields:"RequestNumber,Title,Status" format:"[%s] %s (%s)"`
+	shared.HasSearchParams `fields:"RequestNumber,Title,Status,Priority,OpeningDate"`
 	_                     shared.HasReadOnlyVirtual `fields:"AssignedGroup.Code, AssignedGroup.Name, AssignedUser.UserId, Parent.RequestNumber, Parent.Title"`
 	_                     shared.EntityComment      `comment:"Service Request / Work Item with self-parenting hierarchy, orchestration policy metadata, notes, and attachments."`
 

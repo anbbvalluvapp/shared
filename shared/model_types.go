@@ -95,6 +95,7 @@ type Table struct {
 	Uniques       []Unique
 	DisplayFields []string
 	DisplayFormat string
+	SearchParams  []string               `json:"searchParams,omitempty"`
 	VirtualFields []ReadOnlyVirtualField `json:"virtualFields,omitempty"`
 	OLAP          *OLAPTableSpec         `json:"olap,omitempty"`
 	Comment       string
@@ -353,6 +354,42 @@ func (table *Table) ParseReadOnlyVirtual(t reflect.Type, tagVal string) {
 	}
 }
 
+// ParseSearchParams parses a CSV of Go attribute names (direct or 1-level Rel.Attr)
+// from a HasSearchParams `fields:"..."` struct tag, deduplicating and capping at MAX_SEARCH_PARAMS.
+func (table *Table) ParseSearchParams(tagVal string) {
+	seen := make(map[string]bool, len(table.SearchParams))
+	for _, existing := range table.SearchParams {
+		seen[strings.ToLower(existing)] = true
+	}
+	for _, entry := range strings.Split(tagVal, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		parts := strings.Split(entry, ".")
+		if len(parts) > 2 {
+			continue
+		}
+		if len(parts) == 2 {
+			relName := strings.TrimSpace(parts[0])
+			attrName := strings.TrimSpace(parts[1])
+			if relName == "" || attrName == "" {
+				continue
+			}
+			entry = relName + "." + attrName
+		}
+		key := strings.ToLower(entry)
+		if seen[key] {
+			continue
+		}
+		if len(table.SearchParams) >= MAX_SEARCH_PARAMS {
+			break
+		}
+		seen[key] = true
+		table.SearchParams = append(table.SearchParams, entry)
+	}
+}
+
 func ToSnakeCase(s string) string {
 	var b strings.Builder
 	for i, r := range s {
@@ -462,6 +499,10 @@ type HasDisplaySpec struct{}
 
 var HASDISPLAYSPEC_TYPE = reflect.TypeFor[HasDisplaySpec]()
 
+type HasSearchParams struct{}
+
+var HASSEARCHPARAMS_TYPE = reflect.TypeFor[HasSearchParams]()
+
 type HasReadOnlyVirtual struct{}
 
 var HASREADONLYVIRTUAL_TYPE = reflect.TypeFor[HasReadOnlyVirtual]()
@@ -471,6 +512,7 @@ type HasOverrides struct{}
 var HASOVERRIDES_TYPE = reflect.TypeFor[HasOverrides]()
 
 const MAX_READ_ONLY_VIRTUAL_FIELDS = 8
+const MAX_SEARCH_PARAMS = 5
 
 type HasEffective interface {
 	GetSince() time.Time
